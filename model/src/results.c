@@ -49,6 +49,12 @@ void sum_results(const t_results *results_i, t_results *results_tot)
         results_tot->nextra.t1[ii] += results_i->nextra.t1[ii];
         results_tot->nextra.t2[ii] += results_i->nextra.t2[ii];
 
+        if (simu.mainaxis_hist) {
+            for (int jj=0; jj<MAINAXIS_HIST_BINS; jj++) {
+                results_tot->mainaxis_hist[ii][jj] += results_i->mainaxis_hist[ii][jj];
+            }
+        }
+
         for (int jj=0; jj<7; jj++) {
             results_tot->nnf_lobe[jj].t1[ii] += results_i->nnf_lobe[jj].t1[ii];
             results_tot->nnf_lobe[jj].t2[ii] += results_i->nnf_lobe[jj].t2[ii];
@@ -105,6 +111,12 @@ void average_results(t_results *results, int N)
         results->ma.t2[ii] = sqrt( results->ma.t2[ii]/N - pow( results->ma.t1[ii]/N, 2 ) );
         results->ma.t1[ii] /= N;
         
+        if (simu.mainaxis_hist) {
+            for (int jj=0; jj<MAINAXIS_HIST_BINS; jj++) {
+                results->mainaxis_hist[ii][jj] /= N;  // clusters per simulation in the bin
+            }
+        }
+
         for (int jj=0; jj<7; jj++) {
             results->nnf_lobe[jj].t2[ii] = sqrt( results->nnf_lobe[jj].t2[ii]/N - pow( results->nnf_lobe[jj].t1[ii]/N, 2 ) );
             results->nnf_lobe[jj].t1[ii] /= N;
@@ -122,7 +134,12 @@ int save_info(t_lesions *lesions, int N_fusions, int N_intra, int N_extra, int d
 {
     int nc = 0, nm = 0, ntot = 0, nmd = 0, nmi = 0;
     double vfc = 0, ma = 0, mac = 0;
-    extract_cluster_info(lesions, &nc, &nm, &nmd, &nmi, &vfc, &ma, &mac);
+    double *hist = NULL;
+    if (simu.mainaxis_hist) {
+        hist = results->mainaxis_hist[day];
+        memset(hist, 0, sizeof(double) * MAINAXIS_HIST_BINS);  // this day of this simulation
+    }
+    extract_cluster_info(lesions, &nc, &nm, &nmd, &nmi, &vfc, &ma, &mac, hist);
 
 
     results->nn.t1[day] = lesions->N;
@@ -177,6 +194,27 @@ int save_info(t_lesions *lesions, int N_fusions, int N_intra, int N_extra, int d
     }
 
     return OK ;
+}
+
+
+// Distribution of the cluster main axis (-mainaxis_hist): one row per day, one column per bin,
+// each the mean number of clusters of a simulation in that bin.
+void write_mainaxis_hist(t_results *results)
+{
+    FILE *f = fopen(FILE_MAINAXIS_HIST, "w");
+    fprintf(f, "# day, then %d bins of the cluster main axis: bin j (from 0) is "
+               "[%g j, %g (j+1)) mm, the last one everything above %g mm\n",
+            MAINAXIS_HIST_BINS, MAINAXIS_HIST_DBIN, MAINAXIS_HIST_DBIN,
+            (MAINAXIS_HIST_BINS - 1) * MAINAXIS_HIST_DBIN);
+    for (int ii=0; ii<params.tmax; ii++) {
+        fprintf(f, "%d", ii);
+        for (int jj=0; jj<MAINAXIS_HIST_BINS; jj++) {
+            fprintf(f, ", %lf", results->mainaxis_hist[ii][jj]);
+        }
+        fprintf(f, "\n");
+    }
+    fclose(f);
+    return;
 }
 
 

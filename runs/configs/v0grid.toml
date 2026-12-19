@@ -1,0 +1,18 @@
+description = "t_imm x v0 grid at the fit-A optimum (earlier immunity vs slower early growth): the vaccinated-macaque comparison"
+type = "cases"
+base = "fitA"
+
+# Second plane beside immgrid, with the same t_imm axis, so that both contain the fit-A point and
+# the case with only t_imm free: immgrid asks whether the vaccine changes the adaptive response
+# (t_imm, f_imm), this grid whether it slows lesion growth before the response is effective (v0),
+# which acts from day 0 instead of from t_imm. f_imm stays at its fit-A value (base = "fitA").
+#
+# t_imm 0-45 d, step 1 d, as in immgrid. v0 over the whole range of the fits (Table 1),
+# 0.2-1.7 day^-1 in 19 values (step 0.0833 day^-1), on both sides of the fit-A value 1.31, so that
+# the minimum is seen to be interior; only v0 < 1.31 is a vaccine that slows growth.
+# 46 x 19 = 874 cases x 10^4 simulated animals, as immgrid.
+[[grid]]
+name = "grid"
+[grid.params]
+tc = [0.0, 45.0, 46]
+v0 = [0.2, 1.7, 19]

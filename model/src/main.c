@@ -64,6 +64,8 @@ void read_args(int argc, char **argv)
             } else if (strcmp(argv[ii], "-seed") == 0 ) {
                 simu.seed = strtoull(argv[ii+1], NULL, 10);
                 simu.seed_given = 1;
+            } else if (strcmp(argv[ii], "-mainaxis_hist") == 0 ) {
+                simu.mainaxis_hist = 1;
             } else if (strcmp(argv[ii], "-snapshot") == 0 ) {
                 simu.snapshot_day = atoi(argv[ii+1]);
             } else if (strcmp(argv[ii], "-server") == 0 ) {
@@ -285,6 +287,7 @@ int evaluation(int rank_MPI, int size_MPI, t_main_buffers *b)
             //average and write results
             average_results(b->syncMPI_results, simu.N_tot);
             write_results(b->syncMPI_results);
+            if (simu.mainaxis_hist) write_mainaxis_hist(b->syncMPI_results);
             calculate_and_write_errors(b->syncMPI_results);
             if (simu.plot) plot_results(b->syncMPI_results);
         } else {

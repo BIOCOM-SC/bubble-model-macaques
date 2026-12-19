@@ -1,8 +1,9 @@
 # runs/ - the simulation runs of the paper
 
 Every result of the paper comes from one run, described by a config file `configs/<name>.toml`
-(merged over `configs/_base.toml`) and executed by `launch.py` in its own work directory
-`work/<name>/` (not included in the repository). Python >= 3.11, standard library only. Fits need
+(merged over the config it extends, if any, and over `configs/_base.toml`) and executed by
+`launch.py` in its own work directory `work/<name>/` (not included in the repository).
+Python >= 3.11, standard library only. Fits need
 [Dakota](https://dakota.sandia.gov) (DIRECT, `coliny_direct`).
 
 ## Runs
@@ -14,6 +15,9 @@ simulated animals):
 - `fitB`: the same with objective E_B.
 - `noimm`: alternative model without adaptive immunity (f_imm = 1), 5 free parameters.
 - `timm21`: alternative model with immunity starting at t_imm = 21 days, 6 free parameters.
+- `fitA_RUV01` ... `fitA_RUV11` (10): fit A for one animal at a time (`extends = "fitA"`, so the
+  search and the objective are fit A's), with that animal's own values as the targets and the
+  cohort SDs of Table 2 as the scale: `data/processed/per_animal/<animal>.txt`.
 
 Case sets at the fit-A optimum (number of cases, each of 10^4 simulated animals):
 
@@ -25,7 +29,11 @@ Case sets at the fit-A optimum (number of cases, each of 10^4 simulated animals)
 - `sweeps` (160): single-parameter sweeps, +/- 25 %, 20 values, 8 parameters.
 - `immgrid` (874): t_imm x f_imm grid (t_imm 0-45 days, f_imm 0.10-1.00): Fig. 4 and the
   vaccinated macaques.
+- `v0grid` (874): t_imm x v0 grid (t_imm 0-45 days, v0 0.2-1.7 day^-1, f_imm at its fit-A value):
+  the vaccinated macaques, with the vaccine acting on early lesion growth instead of on f_imm.
 - `prcc` (1000): PRCC, Latin-hypercube samples, +/- 25 % around fit A, 8 parameters.
+- `sizedist` (1): fit A re-evaluated with `-mainaxis_hist`, which adds the per-day distribution of
+  the cluster main axis (`results/main_axis_hist.txt`); runs on one machine in minutes.
 
 Group: `chainA` runs `fitA` and then every case set above, in one job.
 
@@ -83,6 +91,9 @@ optimum.
   running the model, case generation); `driver.py` - called by Dakota for each evaluation.
 - `templates/` - the Dakota input and the Slurm job script, filled in by `launch.py`.
 - `configs/` - one file per run; `_base.toml` holds the fixed parameters (Table 3 of the paper).
+  A config may set `extends = "<config>"` to take another config's settings and change a few keys
+  (the per-animal fits extend `fitA`); tables are merged one level deep. `model_flags` adds model
+  options to every evaluation of a run (`sizedist` uses it for `-mainaxis_hist`).
 
 Every evaluation has its own seed (a hash of the run name and the evaluation), recorded in the
 outputs, so any evaluation can be repeated exactly. A fit, and a case set with a single model build,

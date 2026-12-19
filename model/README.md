@@ -42,6 +42,8 @@ mpirun -n 1 /path/to/model/bubble-model -noplot -dlobe -N 10000 -seed 1
 - `-snapshot <day>`: with `-N 1` and one process, also write the lesions of that simulated animal
   at the end of day `<day>` to `results/lesions_day<day>.txt` (radius, centre, lobe; used for
   Fig. 1C). The other outputs are unchanged.
+- `-mainaxis_hist`: also collect and write `results/main_axis_hist.txt`, the distribution of the
+  cluster main axis over the simulations, day by day. The other outputs are unchanged.
 
 The remaining options in `src/main.c` (`-debug_seq`, `-debug_par`, `-pin`, `-video`,
 `-write_sample`, `-append`, `-human`) are development options not used in the paper (`-human`
@@ -84,6 +86,12 @@ needs a human lung, not included).
   model's limits (lesion counts, 600 s), the line is `100, ..., 100`.
 - `prcc.txt` - one line per run: the 19 parameters, the daily means of NC, NM, NMD, NMI, VFC, MAC,
   and the errors.
+- `main_axis_hist.txt` (only with `-mainaxis_hist`) - one line per day k, as in `results.txt`:
+  k, then 200 bins of 0.25 mm of the cluster main axis (the last one holds everything above
+  49.75 mm, which at fit A is 0.8 % of the consolidations), each the mean number of clusters of a
+  simulation in that bin. Clusters of every size are counted, so the 1 mm and 4.5 mm classification
+  thresholds are lines drawn on a continuous distribution. The bins are constants in
+  `include/main.h`.
 
 Lung volume (319 cm^3) and trachea diameter (8.1 mm) of the virtual lung are constants in
 `include/main.h`.

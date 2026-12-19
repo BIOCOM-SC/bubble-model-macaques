@@ -43,7 +43,8 @@ def main():
     bm.apply_tied(p, cfg.get("tied", {}), explicit=set(cfg.get("params", {})) | set(free))
 
     out = bm.run_model(work, work / "bin" / "bubble-model", p, cfg["n_sims"], cfg.get("domain", "lobe"),
-                       cfg["launcher"], work / "model.log", bm.seed_for(cfg["name"], eval_id))
+                       cfg["launcher"], work / "model.log", bm.seed_for(cfg["name"], eval_id),
+                       cfg.get("model_flags", []))
     if out["status"] == bm.CRASH:
         sys.exit(f"driver: model run of evaluation {eval_id} did not complete (return code "
                  f"{out['returncode']}, see model.log); not recorded")

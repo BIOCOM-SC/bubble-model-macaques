@@ -24,6 +24,9 @@ typedef struct t_results {
   t_totals nnf_lobe[7];
   t_totals ncf_lobe[7];
   double mac_n[MAX_DAYS];  // number of simulations with >= 1 consolidation (MAC averaged over these)
+  // -mainaxis_hist only: clusters per main-axis bin at the end of each day (clusters of all sizes,
+  // so the classification thresholds are lines drawn on a continuous distribution)
+  double mainaxis_hist[MAX_DAYS][MAINAXIS_HIST_BINS];
 } t_results;
 
 
@@ -34,5 +37,6 @@ void average_results(t_results *results, int N);
 int save_info(t_lesions *lesions, int N_fusions, int N_intra, int N_extra, int day, t_results *results);
 
 void write_results(t_results *results);
+void write_mainaxis_hist(t_results *results);
 
 #endif

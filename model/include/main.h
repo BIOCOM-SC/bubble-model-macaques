@@ -25,6 +25,7 @@
 #define FILE_PRCC "./results/prcc.txt"
 #define FILE_VIDEOS "./results/video.txt"
 #define FILE_SNAPSHOT "./results/lesions_day%d.txt"
+#define FILE_MAINAXIS_HIST "./results/main_axis_hist.txt"
 
 #define MAX_NUM_TERMINALS 12000
 #define MAX_DAYS 100
@@ -34,6 +35,11 @@
 #define MAX_CONSOLIDATIONS 1000 //80
 #define MAX_MICRONODULES 5000 //400
 #define MAX_VFC 2 //0.4
+
+// -mainaxis_hist: distribution of the cluster main axis, binned over [0, MAINAXIS_HIST_BINS x
+// MAINAXIS_HIST_DBIN) mm; a cluster above that range falls in the last bin
+#define MAINAXIS_HIST_BINS 200
+#define MAINAXIS_HIST_DBIN 0.25  // mm
 
 #define MAX_SAMPLES 2000
 #define MAX_NUM_LOBES 20
@@ -92,6 +98,7 @@ typedef struct t_exec_config{
     int is_human;
     int plot;
     int snapshot_day;  // -snapshot <day>: write the lesions at the end of that day (needs -N 1)
+    int mainaxis_hist; // -mainaxis_hist: collect and write the per-day main-axis histogram
 } t_exec_config;
 
 

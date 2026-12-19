@@ -13,6 +13,7 @@ Cohorts (--cohort):
 
 Outputs (in data/processed/ or data/processed/ridv/):
   experimental_results.txt   BM input: 12 rows (mean, SD) for NC, NM, NMD, NMI, VFC, MAC
+  per_animal/<animal>.txt    same format, one animal's values as the means and the cohort SDs
   per_animal.csv             one row per animal and time point
   consolidations.csv         one row per tracked lesion and time point
   lobe_frequency_week3.csv   initial-infection lobe weights
@@ -41,6 +42,7 @@ EXCLUDED = {"RUV05": "miliary TB, outside the scope of the BM (as in Nogueira et
 N_CT = 3
 DAYS = [21, 53, 77]
 CONSOLIDATION_MA = 4.5          # mm, main axis threshold (Nogueira et al. 2023)
+METRICS = ["NC", "NM", "NMD", "NMI", "VFC", "MAC"]          # row order of the targets file
 LOBES = ["RUL", "RML", "RLL", "LIC", "LUL", "LML", "LLL"]   # order used by the BM
 LOBE_ALIASES = {"ICL": "LIC", "LII": "LLL", "LSI": "LUL"}   # LII/LSI: Spanish labels (RIDV03 sheet;
                                                                # segment numbers confirm the lobe)
@@ -158,13 +160,32 @@ def process(les, isolated, lungvol, ddof=1):
 # --------------------------------------------------------------------------- #
 # Output
 # --------------------------------------------------------------------------- #
+def write_targets(path, means, sds):
+    """Targets in the format read by exp_err.c: 12 rows, a mean row and an SD row per metric."""
+    with open(path, "w") as f:
+        for k in METRICS:
+            f.write(",".join(f"{x:.10g}" for x in means[k]) + "\n")
+            f.write(",".join(f"{x:.10g}" for x in sds[k]) + "\n")
+
+
+def write_per_animal_targets(pa, stats):
+    """One targets file per animal: that animal's values as the means, the cohort SD rows unchanged.
+    A single animal is one draw from the population, so the between-animal SD is the scale its
+    distance from a predicted mean is measured on. MAC is undefined for an animal without
+    consolidations (written as nan) and does not enter E_A or E_B."""
+    d = OUT / "per_animal"
+    d.mkdir(parents=True, exist_ok=True)
+    sds = {k: s for k, (_, s) in stats.items()}
+    for a in ANIMALS:
+        rows = pa[pa.animal == a].sort_values("ct")
+        write_targets(d / f"{a}.txt", {k: rows[k].to_numpy() for k in METRICS}, sds)
+
+
 def write_outputs(pa, les, stats, lobe_freq, sa_ma, lungvol, args):
     OUT.mkdir(parents=True, exist_ok=True)
-    with open(OUT / "experimental_results.txt", "w") as f:       # format read by exp_err.c
-        for k in ["NC", "NM", "NMD", "NMI", "VFC", "MAC"]:
-            m, s = stats[k]
-            f.write(",".join(f"{x:.10g}" for x in m) + "\n")
-            f.write(",".join(f"{x:.10g}" for x in s) + "\n")
+    write_targets(OUT / "experimental_results.txt", {k: m for k, (m, _) in stats.items()},
+                  {k: s for k, (_, s) in stats.items()})
+    write_per_animal_targets(pa, stats)
     pa.to_csv(OUT / "per_animal.csv", index=False)
     les.drop(columns=["daughters_raw"]).to_csv(OUT / "consolidations.csv", index=False)
     pd.DataFrame({"lobe": LOBES, "frequency": lobe_freq}).to_csv(OUT / "lobe_frequency_week3.csv", index=False)

@@ -1,0 +1,3 @@
+description = "Fit A for animal RUV09 alone: the targets are its own values, the SDs the cohort's (Table 2)"
+extends = "fitA"
+targets = "data/processed/per_animal/RUV09.txt"

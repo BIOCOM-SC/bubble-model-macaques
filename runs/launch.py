@@ -2,8 +2,9 @@
 """
 Runs of the Bubble Model paper: fits, in-silico experiments, PRCC, sweeps.
 
-Each run is one file runs/configs/<name>.toml (merged over configs/_base.toml), executed in its own
-work directory runs/work/<name>/ (runs/work/test/<name>/ with --test).
+Each run is one file runs/configs/<name>.toml (merged over the config it extends, if any, and over
+configs/_base.toml), executed in its own work directory runs/work/<name>/ (runs/work/test/<name>/
+with --test).
 
 Commands
   launch.py run <name> [--local] [--test]    run now, in this shell (inside a Slurm job, or locally)
@@ -105,7 +106,8 @@ class ModelServer:
             shutil.rmtree(self.dir)
         self.dir.mkdir()
         (self.dir / "exe").write_text(str(self.exe.resolve()) + "\n")
-        cmd = shlex.split(self.cfg["launcher"]) + [str(self.exe), "-noplot", "-server", str(self.dir)]
+        cmd = shlex.split(self.cfg["launcher"]) + [str(self.exe), "-noplot", "-server", str(self.dir),
+                                                   *self.cfg.get("model_flags", [])]
         self.log = open(self.work / "model.log", "a")
         self.log.write(f"\n### {time.strftime('%Y-%m-%d %H:%M:%S')}  server: {shlex.join(cmd)}\n")
         self.log.flush()
@@ -377,7 +379,8 @@ def refine(cfg, work, cands):
                 continue
             o = bm.run_model(work, work / "bin" / "bubble-model", c["params"], cfg["n_sims"],
                              cfg.get("domain", "lobe"), cfg["launcher"], work / "model.log",
-                             bm.seed_for(cfg["name"], "refine", c["point"], rep))
+                             bm.seed_for(cfg["name"], "refine", c["point"], rep),
+                             cfg.get("model_flags", []))
             stop_if_crashed(o, f"{c['point']} rep {rep}")
             res = work / "results" / "results.txt"
             if o["status"] == bm.OK and res.exists():
@@ -551,7 +554,8 @@ def run_case_list(cfg, work, builds, todo, out_csv):
     for i, c in enumerate(todo, 1):
         exe = builds[bm.defs_string(c["defs"])]["exe"]
         o = bm.run_model(work, exe, c["params"], cfg["n_sims"], c["domain"], cfg["launcher"],
-                         work / "model.log", bm.seed_for(cfg["name"], "case", c["id"]))
+                         work / "model.log", bm.seed_for(cfg["name"], "case", c["id"]),
+                         cfg.get("model_flags", []))
         stop_if_crashed(o, f"case {c['id']}")
         res = work / "results" / "results.txt"
         if o["status"] == bm.OK and res.exists():

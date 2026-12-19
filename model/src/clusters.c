@@ -236,7 +236,16 @@ void find_d_closest_consolidation(int cluster_id, t_lesions *lesions, int *clust
 }
 
 
-void extract_cluster_info(t_lesions *lesions, int *nc, int *nm, int *nmd, int *nmi, double *vfc, double *ma, double *mac)
+static void add_to_mainaxis_hist(double *hist, double MA)
+{
+    int bin = (int)(MA / MAINAXIS_HIST_DBIN);
+    if (bin >= MAINAXIS_HIST_BINS) bin = MAINAXIS_HIST_BINS - 1;  // last bin: every larger cluster
+    hist[bin] += 1;
+}
+
+
+void extract_cluster_info(t_lesions *lesions, int *nc, int *nm, int *nmd, int *nmi, double *vfc, double *ma, double *mac,
+                          double *mainaxis_hist)
 {   // Outputs average results considering clustering: NC, NM, ...
     int *cluster_labels;  // Each lesion has a label with the cluster_id it belongs to
     request_memory_cluster_labels(&cluster_labels);
@@ -258,6 +267,7 @@ void extract_cluster_info(t_lesions *lesions, int *nc, int *nm, int *nmd, int *n
 
         cluster_summary[id_cluster].main_axis = MA;
         cluster_summary[id_cluster].short_axis = SA;
+        if (mainaxis_hist) add_to_mainaxis_hist(mainaxis_hist, MA);
 
         if (MA > CONS_MIN_MAINAXIS) {
             *vfc += vol;  // VFC: consolidations only, as in the data

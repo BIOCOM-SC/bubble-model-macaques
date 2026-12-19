@@ -65,19 +65,38 @@ def config_names():
     return sorted(p.stem for p in CONFIGS.glob("*.toml") if not p.stem.startswith("_"))
 
 
-def load_config(name):
-    """Config `name` merged over configs/_base.toml (top-level keys; tables are merged)."""
-    path = CONFIGS / f"{name}.toml"
-    if not path.exists():
-        sys.exit(f"No config {path}. Available: {', '.join(config_names())}")
-    base = load_toml(CONFIGS / "_base.toml")
-    cfg = load_toml(path)
+def merge_config(base, over):
+    """`over` on top of `base`: top-level keys; tables are merged (one level deep)."""
     out = dict(base)
-    for k, v in cfg.items():
+    for k, v in over.items():
         if isinstance(v, dict) and isinstance(out.get(k), dict):
             out[k] = {**out[k], **v}
         else:
             out[k] = v
+    return out
+
+
+def read_config(name):
+    path = CONFIGS / f"{name}.toml"
+    if not path.exists():
+        sys.exit(f"No config {path}. Available: {', '.join(config_names())}")
+    return load_toml(path)
+
+
+def load_config(name):
+    """Config `name` merged over the config it extends (`extends = "<name>"`, e.g. the per-animal
+    fits over fitA) and over configs/_base.toml."""
+    chain = [read_config(name)]              # the config, then the ones it extends, in order
+    seen = [name]
+    while "extends" in chain[-1]:
+        parent = chain[-1]["extends"]
+        if parent in seen:
+            sys.exit(f"{name}: 'extends' goes in a circle ({' -> '.join(seen + [parent])})")
+        seen.append(parent)
+        chain.append(read_config(parent))
+    out = load_toml(CONFIGS / "_base.toml")
+    for cfg in reversed(chain):
+        out = merge_config(out, cfg)
     out["name"] = name
     if out.get("type") not in ("fit", "cases", "group"):
         sys.exit(f"{name}: type must be 'fit', 'cases' or 'group'")
@@ -177,9 +196,10 @@ def build(workdir, defs, mode):
     return {"exe": str(exe), "defs": defs, "command": shlex.join(cmd), "sha256": sha256(exe)}
 
 
-def model_command(exe, launcher, n_sims, domain, seed):
+def model_command(exe, launcher, n_sims, domain, seed, flags=()):
+    """`flags`: extra model options of the run (config key model_flags), e.g. -mainaxis_hist."""
     return shlex.split(launcher) + [str(exe), "-noplot", DOMAIN_FLAGS[domain], "-N", str(int(n_sims)),
-                                    "-seed", str(int(seed))]
+                                    "-seed", str(int(seed)), *flags]
 
 
 def seed_for(*parts):
@@ -206,7 +226,7 @@ def read_errors(workdir):
     return OK, dict(zip(ERROR_NAMES, map(float, tok)))
 
 
-def run_model(workdir, exe, params, n_sims, domain, launcher, log, seed):
+def run_model(workdir, exe, params, n_sims, domain, launcher, log, seed, flags=()):
     """Write params, run one model evaluation (n_sims simulations, given seed) in workdir, return
     outcome. Uses the running model server for `exe` if there is one (launch.py), otherwise starts
     the model (through the launcher)."""
@@ -228,7 +248,7 @@ def run_model(workdir, exe, params, n_sims, domain, launcher, log, seed):
             if rc:
                 lf.write(f"### server: {answer}\n")
         else:
-            cmd = model_command(exe, launcher, n_sims, domain, seed)
+            cmd = model_command(exe, launcher, n_sims, domain, seed, flags)
             lf.write(f"\n### {time.strftime('%Y-%m-%d %H:%M:%S')}  {shlex.join(cmd)}\n")
             lf.flush()
             rc = subprocess.run(cmd, cwd=workdir, stdout=lf, stderr=subprocess.STDOUT).returncode

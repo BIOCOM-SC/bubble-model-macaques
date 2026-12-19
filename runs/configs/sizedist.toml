@@ -1,0 +1,15 @@
+description = "Fit A re-evaluated with the per-day distribution of the cluster main axis (supplementary figure of the lesion sizes over time)"
+type = "cases"
+base = "fitA"
+
+# One evaluation of the fit-A optimum, with -mainaxis_hist: the model also writes the distribution
+# of the cluster main axis, day by day, to results/main_axis_hist.txt (the curves in
+# results/cases/0001_fitA.txt are the usual ones, and are identical to the control case of
+# `experiments`, which has the same parameters but its own seed). The distribution shows that
+# lesion size is continuous while the classification is a fixed threshold, so NC jumps when a
+# narrow distribution crosses the 4.5 mm line. 10^4 simulations, minutes on one machine:
+# `python3 runs/launch.py run sizedist --local`.
+model_flags = ["-mainaxis_hist"]
+
+[[case]]
+name = "fitA"
