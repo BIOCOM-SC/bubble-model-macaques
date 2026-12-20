@@ -41,7 +41,7 @@ mpirun -n 1 /path/to/model/bubble-model -noplot -dlobe -N 10000 -seed 1
   avoids reading the lung for every evaluation).
 - `-snapshot <day>`: with `-N 1` and one process, also write the lesions of that simulated animal
   at the end of day `<day>` to `results/lesions_day<day>.txt` (radius, centre, lobe; used for
-  Fig. 1C). The other outputs are unchanged.
+  Fig. 1D). The other outputs are unchanged.
 - `-mainaxis_hist`: also collect and write `results/main_axis_hist.txt`, the distribution of the
   cluster main axis over the simulations, day by day. The other outputs are unchanged.
 
