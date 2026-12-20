@@ -1,8 +1,13 @@
-Vaccinated comparison on the immgrid run (46 t_imm x 19 f_imm), other parameters at fit A
-Cell nearest fit A: t_imm 36, f_imm 0.20
+Vaccinated comparison, plane 1 (immgrid): 46 t_imm x 19 f_imm, v_0 at fit A
+                       plane 2 (v0grid): 46 t_imm x 19 v_0, f_imm at fit A
+Cell nearest fit A: plane 1 t_imm 36, f_imm 0.20; plane 2 t_imm 36, v_0 1.283
 
-RUV: lowest E_A 0.299 at t_imm 36, f_imm 0.20; E_A at the fit-A cell 0.299
-RIDV: lowest E_A 18.711 at t_imm 9, f_imm 0.55; E_A at the fit-A cell 120.244
+RUV, plane 1: lowest E_A 0.299 at t_imm 36, f_imm 0.20; E_A at the fit-A cell 0.299
+RIDV, plane 1: lowest E_A 18.711 at t_imm 9, f_imm 0.55; E_A at the fit-A cell 120.244
+RIDV, plane 2: lowest E_A 50.154 at t_imm 45, v_0 0.283; E_A at the fit-A cell 118.775
+
 RIDV, only f_imm free: t_imm 36, f_imm 0.20, E_A 120.244
 RIDV, only t_imm free: t_imm 10, f_imm 0.20, E_A 50.778
-RIDV, both free: t_imm 9, f_imm 0.55, E_A 18.711
+RIDV, t_imm and f_imm free: t_imm 9, f_imm 0.55, E_A 18.711
+RIDV, only v_0 free: t_imm 36, v_0 0.283, E_A 53.129
+RIDV, t_imm and v_0 free: t_imm 45, v_0 0.283, E_A 50.154

@@ -36,6 +36,11 @@ Each item: paper figure - script in `plots/` -> figure in `out/`; data in `data/
 - Suppl., virtual lung checks - `lung_qc.plt` -> `lung_qc`; `lung_terminals.dat`, `lung_lobes.dat`
   (`lung_qc.py`)
 - Suppl., progress of the fits - `minerr.plt` -> `evolution_min_error`; `minerr/` (`minerr`)
+- Suppl., per-animal fits - `animal_fits_grid.plt` -> `animal_fits_grid_a`, `_b` (five animals
+  each); `curves/animal_fits/`, `animal_fit_names.txt`, `per_animal.dat` (`animalfits`, needs
+  `animals`)
+- Suppl., progress of the per-animal fits - `animal_minerr.plt` -> `animal_minerr`; `minerr/fitA_RUV*`
+  (`animalfits`)
 - Suppl., parameter trade-offs of fit A - `tradeoff.plt` -> `tradeoff`; `fitA_evals.dat`,
   `fitA_refined_near.dat` (`tradeoff`)
 - Suppl., E_A along the sweeps - `sweeps_err.plt` -> `sweeps_err`; `sweeps_err.dat` (`sweeps`)
@@ -47,8 +52,11 @@ Each item: paper figure - script in `plots/` -> figure in `out/`; data in `data/
   (`small`)
 - Suppl., detection thresholds - `thresholds.plt` -> `thresholds_consol`, `thresholds_micro`;
   `curves/thresholds/` (`small`)
+- Suppl., size distribution over time - `sizedist.plt` -> `sizedist`; `sizedist.dat`,
+  `sizedist_days.dat` (`sizedist`)
 - Suppl., vaccinated macaques - `ridv_vs_ruv.plt`, `ridv_heatmap.plt`, `ridv_fits.plt` -> `ridv_*`;
-  `exp_ridv.dat`, `vaccinated_err.dat`, `vaccinated.gp` (`vaccinated`)
+  `exp_ridv.dat`, `vaccinated_err.dat` (t_imm x f_imm), `vaccinated_v0_err.dat` (t_imm x v_0),
+  `vaccinated.gp`, `curves/v0grid/` (`vaccinated`)
 - Suppl., PRCC - `prcc.plt` -> `prcc`, `prcc_final`; `prcc_*.dat` (`prcc`)
 
 - Fig. 1D, one simulated animal on the CT days 21, 53 and 77 - `lung_lesions.plt` ->
@@ -61,8 +69,10 @@ the bronchial tree) are illustrations, not made from these data.
 
 Numbers quoted in the text (`tables/`): `table1.txt` (Table 1), `fits.txt` (errors and noise of
 every fit), `experiments.txt`, `immgrid.txt`, `vaccinated.txt`, `small_runs.txt` (immsplit,
-thresholds), `sweeps.txt`, `prcc.txt`, `minerr.txt`, `tradeoff.txt` (fit-A parameter sets
-equivalent to the optimum, Suppl. table), `lung_qc.txt`. Table 2 (experimental targets) is
+thresholds), `sizedist.txt` (NC and NM recovered from the size bins), `sweeps.txt`, `prcc.txt`,
+`minerr.txt`, `animal_fits.txt` (the ten per-animal parameter sets, their errors and the
+variance decomposition), `tradeoff.txt` (fit-A parameter sets equivalent to the optimum, Suppl. table),
+`lung_qc.txt`. Table 2 (experimental targets) is
 `data/processed/summary.txt`.
 
 ## Conventions

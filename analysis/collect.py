@@ -3,9 +3,10 @@ Collect the run outputs (runs/work/<run>/) into the plain-text tables that the g
 analysis/plots/ read (analysis/data/) and the summary tables quoted in the paper (analysis/tables/).
 
     python analysis/collect.py            # everything
-    python analysis/collect.py fits prcc  # selected parts (vaccinated needs immgrid first)
+    python analysis/collect.py fits prcc  # selected parts (vaccinated needs immgrid, animalfits needs animals)
 
-Parts: exp animals fits minerr experiments immgrid vaccinated small sweeps prcc tradeoff
+Parts: exp animals fits minerr animalfits experiments immgrid vaccinated small sizedist sweeps prcc
+tradeoff
 (see analysis/README.md for the figure or table each one feeds).
 
 Conventions
@@ -44,6 +45,14 @@ RES_COL = {"nc": 3, "nm": 5, "vfc": 7, "nmd": 9, "nmi": 11, "mac": 15}
 # row order of experimental_results.txt (mean row, SD row per metric)
 EXP_ROW = {"nc": 0, "nm": 2, "nmd": 4, "nmi": 6, "vfc": 8, "mac": 10}
 FITS = ["fitA", "fitB", "noimm", "timm21"]
+# main-axis histogram of the `sizedist` run (bin width MAINAXIS_HIST_DBIN of the model) and the
+# classification thresholds it is cut at (MICRONOD_MIN_MAINAXIS, CONS_MIN_MAINAXIS)
+HIST_DBIN = 0.25
+MICRONOD_MIN_MA = 1.0
+CONS_MIN_MA = 4.5
+SIZEDIST_MAX_MA = 20.0      # sizes written out; larger clusters are counted in the table
+SIZEDIST_PANEL_MA = 8.0     # size axis of the figure panels
+SIZEDIST_DAYS = [8, 9, 10, 21, 53, 77]
 FREE_ORDER = ["v0", "fvimm", "r0", "b", "nata", "tc", "n0"]
 PARAM_TEX = {"v0": "v_0", "fvimm": "f_imm", "r0": "R_max0", "b": "beta", "nata": "rho",
              "tc": "t_imm", "n0": "N_0", "rmin": "r_min"}
@@ -141,25 +150,31 @@ def at_bound(v, lo, hi, tol=0.02):
     return ""
 
 
+def read_fit(fit):
+    """Optimum of one fit run: objective, refined mean and noise, per-metric errors, parameters,
+    search box and which parameters came out at a bound."""
+    w = WORK / fit
+    best = json.loads((w / "best.json").read_text())
+    free = json.loads((w / "config.json").read_text())["fit"]["free"]
+    p = best["params"]
+    return {"fit": fit, "objective": best["objective"], "value": best["value"],
+            "sd": best["value_sd"], "n": best["value_n"],
+            "sigma_pooled": best["refine"]["sigma_pooled"],
+            "best_single": best["best_single"]["value"], "point": best["point"],
+            "n_evals": best["n_evals"], "n_ok": best["n_ok"],
+            "errors": best["errors"], "params": p, "free": free,
+            "bounds": {k: at_bound(p[k], *free[k]) for k in free}}
+
+
 def fits():
     """Fit table (parameters, objective mean ± sd, per-metric errors, sigma_E, bounds hit) and the
     model curves at each optimum (best_results.txt = replicate 1 of the optimum, 10^4 animals)."""
     table = []
     for fit in FITS:
-        w = WORK / fit
-        best = json.loads((w / "best.json").read_text())
-        cfg = json.loads((w / "config.json").read_text())
-        free = cfg["fit"]["free"]
-        p = best["params"]
-        bounds = {k: at_bound(p[k], *free[k]) for k in free}
-        table.append({"fit": fit, "objective": best["objective"], "value": best["value"],
-                      "sd": best["value_sd"], "n": best["value_n"],
-                      "sigma_pooled": best["refine"]["sigma_pooled"],
-                      "best_single": best["best_single"]["value"], "point": best["point"],
-                      "n_evals": best["n_evals"], "n_ok": best["n_ok"],
-                      "errors": best["errors"], "params": p, "free": free, "bounds": bounds})
-        write_curve(read_results(w / "best_results.txt"), DATA / "curves" / f"{fit}.dat",
-                    f"{fit} optimum ({best['point']}), replicate 1, 10^4 simulated animals")
+        t = read_fit(fit)
+        table.append(t)
+        write_curve(read_results(WORK / fit / "best_results.txt"), DATA / "curves" / f"{fit}.dat",
+                    f"{fit} optimum ({t['point']}), replicate 1, 10^4 simulated animals")
     # values used in figure labels/markers (loaded by the gnuplot scripts; nothing typed by hand)
     by = {t["fit"]: t for t in table}
     pa = by["fitA"]["params"]
@@ -229,41 +244,138 @@ def best_so_far(vals):
     return out
 
 
-def minerr():
-    """Best-so-far objective of the global search and of each local search, per fit."""
+def search_progress(fit):
+    """Best-so-far objective of the global search and of each local search of one fit run, written
+    to data/minerr/<fit>_{global,local1..5,refined}.dat; returns one summary line."""
     d = DATA / "minerr"
     d.mkdir(parents=True, exist_ok=True)
-    summary = []
-    for fit in FITS:
-        w = WORK / fit
-        best = json.loads((w / "best.json").read_text())
-        rows = read_csv(w / "global" / "evals.csv")
+    w = WORK / fit
+    best = json.loads((w / "best.json").read_text())
+    rows = read_csv(w / "global" / "evals.csv")
+    vals = [float(r["objective"]) if r["status"] == "ok" else math.inf for r in rows]
+    bsf = best_so_far(vals)
+    n_g = len(vals)
+    with open(d / f"{fit}_global.dat", "w") as f:
+        f.write("# eval  objective  best_so_far\n")
+        for i, (v, b) in enumerate(zip(vals, bsf), 1):
+            f.write(f"{i} {fmt(v)} {fmt(b)}\n")
+    marks = {n: bsf[n - 1] for n in (500, 1000, 2000, 3000, 4000, 5000) if n <= n_g}
+    loc = []
+    for i in range(1, 6):
+        rows = read_csv(w / f"local{i}" / "evals.csv")
         vals = [float(r["objective"]) if r["status"] == "ok" else math.inf for r in rows]
-        bsf = best_so_far(vals)
-        n_g = len(vals)
-        with open(d / f"{fit}_global.dat", "w") as f:
+        bsf_l = best_so_far(vals)
+        with open(d / f"{fit}_local{i}.dat", "w") as f:
+            f.write(f"# local search {i}; x = global evals ({n_g}) + local eval index\n")
             f.write("# eval  objective  best_so_far\n")
-            for i, (v, b) in enumerate(zip(vals, bsf), 1):
-                f.write(f"{i} {fmt(v)} {fmt(b)}\n")
-        marks = {n: bsf[n - 1] for n in (500, 1000, 2000, 3000, 4000, 5000) if n <= n_g}
-        loc = []
-        for i in range(1, 6):
-            rows = read_csv(w / f"local{i}" / "evals.csv")
-            vals = [float(r["objective"]) if r["status"] == "ok" else math.inf for r in rows]
-            bsf_l = best_so_far(vals)
-            with open(d / f"{fit}_local{i}.dat", "w") as f:
-                f.write(f"# local search {i}; x = global evals ({n_g}) + local eval index\n")
-                f.write("# eval  objective  best_so_far\n")
-                for j, (v, b) in enumerate(zip(vals, bsf_l), 1):
-                    f.write(f"{n_g + j} {fmt(v)} {fmt(b)}\n")
-            loc.append(bsf_l[-1])
-        (d / f"{fit}_refined.dat").write_text(f"# refined optimum mean sd\n{best['value']} {best['value_sd']}\n")
-        summary.append(f"{fit}: global {n_g} evals, best-so-far " +
-                       ", ".join(f"@{n} {v:.3f}" for n, v in marks.items()) +
-                       f"; global best {bsf[-1]:.3f}; local bests " + ", ".join(f"{v:.3f}" for v in loc) +
-                       f"; refined {best['value']:.3f} ± {best['value_sd']:.3f}")
+            for j, (v, b) in enumerate(zip(vals, bsf_l), 1):
+                f.write(f"{n_g + j} {fmt(v)} {fmt(b)}\n")
+        loc.append(bsf_l[-1])
+    (d / f"{fit}_refined.dat").write_text(f"# refined optimum mean sd\n{best['value']} {best['value_sd']}\n")
+    # the whole budget as one sequence (global, then the five local searches in order), for the
+    # figures that draw one line per fit instead of one panel
+    chain = [float(r["objective"]) if r["status"] == "ok" else math.inf
+             for part in ["global"] + [f"local{i}" for i in range(1, 6)]
+             for r in read_csv(w / part / "evals.csv")]
+    with open(d / f"{fit}_chain.dat", "w") as f:
+        f.write(f"# global search ({n_g} evaluations) followed by the five local searches\n")
+        f.write("# eval  objective  best_so_far\n")
+        for i, (v, b) in enumerate(zip(chain, best_so_far(chain)), 1):
+            f.write(f"{i} {fmt(v)} {fmt(b)}\n")
+    return (f"{fit}: global {n_g} evals, best-so-far " +
+            ", ".join(f"@{n} {v:.3f}" for n, v in marks.items()) +
+            f"; global best {bsf[-1]:.3f}; local bests " + ", ".join(f"{v:.3f}" for v in loc) +
+            f"; refined {best['value']:.3f} ± {best['value_sd']:.3f}")
+
+
+def minerr():
+    """Progress of the searches of the cohort fits and of the two alternative models."""
+    summary = [search_progress(fit) for fit in FITS]
     (TABLES / "minerr.txt").write_text("\n".join(summary) + "\n")
     print("\n".join(summary))
+
+
+# ------------------------------------------------------------------------------------------------
+def animal_fit_runs():
+    """The per-animal fit-A runs, by animal name."""
+    return {w.name.split("_")[1]: w.name for w in sorted(WORK.glob("fitA_RUV*")) if (w / "best.json").exists()}
+
+
+def variance_decomposition(animals):
+    """Law of total variance for one animal's observable, at the three CT days: the spread of the
+    10^4 simulations at each animal's optimum (within), the spread of the ten animals' mean
+    trajectories (between), the two combined, and the between-animal SD of the data."""
+    exp = read_targets(TARGETS, DAYS)
+    rows = []
+    for m in ["nc", "nm", "nmd", "nmi", "vfc"]:
+        col = 1 + 2 * METRICS.index(m)
+        for i, day in enumerate(DAYS):
+            means, sds = [], []
+            for run in animals.values():
+                res = read_results(WORK / run / "best_results.txt")
+                means.append(res[day - 1, col])
+                sds.append(res[day - 1, col + 1])
+            within = math.sqrt(float(np.mean(np.square(sds))))
+            between = float(np.std(means, ddof=1))
+            rows.append({"metric": m, "day": day, "within": within, "between": between,
+                         "total": math.hypot(within, between), "observed": exp[i, col + 1]})
+    return rows
+
+
+def animal_fits():
+    """Per-animal fits of D3/D18: the ten parameter sets with their errors, the model curves at each
+    animal's optimum, the progress of the ten searches, and the variance decomposition. The figures
+    compare the curves with data/per_animal.dat, so the `animals` part has to have run."""
+    animals = animal_fit_runs()
+    names = list(animals)
+    cohort = read_fit("fitA")
+    table = []
+    for a, run in animals.items():
+        t = read_fit(run)
+        t["animal"] = a
+        table.append(t)
+        write_curve(read_results(WORK / run / "best_results.txt"),
+                    DATA / "curves" / "animal_fits" / f"{a}.dat",
+                    f"{run} optimum ({t['point']}), replicate 1, 10^4 simulated animals")
+    (DATA / "animal_fit_names.txt").write_text(" ".join(names) + "\n")
+    summary = [search_progress(run) for run in animals.values()]
+    free = cohort["free"]
+    L = ["Per-animal fits of fit A (same error function, search box and procedure; each animal's own",
+         "means as targets with the cohort SDs of Table 2 as denominators).",
+         "Search box: " + ", ".join(f"{PARAM_TEX[k]} [{v[0]:g}, {v[1]:g}]" for k, v in free.items()),
+         ""]
+    head = f"{'animal':10s}" + "".join(f"{PARAM_TEX[k]:>10s}" for k in FREE_ORDER) + f"{'E_A':>10s}" + f"{'sd':>8s}"
+    L.append(head)
+    for t in table + [cohort]:
+        label = t.get("animal", "cohort")
+        cells = "".join(f"{t['params'][k]:10.3f}" for k in FREE_ORDER)
+        L.append(f"{label:10s}{cells}{t['value']:10.3f}{t['sd']:8.3f}")
+    vals = {k: np.array([t["params"][k] for t in table]) for k in FREE_ORDER}
+    L.append(f"{'mean':10s}" + "".join(f"{vals[k].mean():10.3f}" for k in FREE_ORDER) +
+             f"{np.mean([t['value'] for t in table]):10.3f}")
+    L.append(f"{'sd':10s}" + "".join(f"{vals[k].std(ddof=1):10.3f}" for k in FREE_ORDER))
+    L.append(f"{'cv':10s}" + "".join(f"{vals[k].std(ddof=1) / vals[k].mean():10.3f}" for k in FREE_ORDER))
+    L.append("")
+    L.append("Per-metric errors at each optimum (the three E_A terms, then the two E_A does not use):")
+    L.append(f"{'animal':10s}" + "".join(f"{e:>10s}" for e in ERRS))
+    for t in table + [cohort]:
+        L.append(f"{t.get('animal', 'cohort'):10s}" + "".join(f"{t['errors'][e]:10.3f}" for e in ERRS))
+    L.append("")
+    L.append("Optima at the edge of the search box (within 2 % of the range):")
+    for t in table:
+        hit = ", ".join(f"{PARAM_TEX[k]} {b}" for k, b in t["bounds"].items() if b)
+        L.append(f"  {t['animal']}: " + (hit or "none"))
+    L.append("")
+    L.append("Variance decomposition (SD of one animal's observable, Var = E_P[Var(X|P)] + Var_P(E[X|P])):")
+    L.append(f"{'metric':8s}{'day':>5s}{'within':>10s}{'between':>10s}{'total':>10s}{'observed':>10s}{'tot/obs':>9s}")
+    for r in variance_decomposition(animals):
+        L.append(f"{r['metric'].upper():8s}{r['day']:5d}{r['within']:10.3f}{r['between']:10.3f}"
+                 f"{r['total']:10.3f}{r['observed']:10.3f}{r['total'] / r['observed']:9.2f}")
+    L.append("")
+    L.append("Progress of the ten searches:")
+    L += ["  " + s for s in summary]
+    (TABLES / "animal_fits.txt").write_text("\n".join(L) + "\n")
+    print("\n".join(L))
 
 
 # ------------------------------------------------------------------------------------------------
@@ -275,14 +387,14 @@ def config_case_names(run):
     return {c["name"] for c in bm.generate_cases(bm.load_config(run), WORK)}
 
 
-def grid_position(run):
-    """(t_imm, f_imm) of each grid case by name, as on the grid axes: the f_imm = 1 cases run with
+def grid_position(run, par="fvimm"):
+    """(t_imm, par) of each grid case by name, as on the grid axes: the f_imm = 1 cases run with
     t_imm past t_max (tc_no_immunity), but keep their place on the t_imm axis."""
     sys.path.insert(0, str(ROOT / "runs"))
     import bm
     cfg = bm.load_config(run)
     cfg.pop("tc_no_immunity", None)
-    return {c["name"]: (float(c["params"]["tc"]), round(float(c["params"]["fvimm"]), 6))
+    return {c["name"]: (float(c["params"]["tc"]), round(float(c["params"][par]), 6))
             for c in bm.generate_cases(cfg, WORK)}
 
 
@@ -386,55 +498,154 @@ def error_A(curve, exp):
     return e
 
 
-def vaccinated():
-    """Intradermal-BCG-vaccinated macaques (Suppl. Section S5): E_A of every cell of the immgrid run
-    (curves written by immgrid()) against the unvaccinated and the vaccinated targets; best cell when
-    only f_imm, only t_imm, or both may change (the other parameters at fit A)."""
-    exp_ridv = read_targets(TARGETS_RIDV, DAYS_RIDV)
-    write_curve(exp_ridv, DATA / "exp_ridv.dat",
-                "intradermal-BCG-vaccinated macaques (n = 5), mean and sample SD; scans at days 21, 49, 77")
-    exp_ruv = read_targets(TARGETS, DAYS)
-    names = config_case_names("immgrid")
-    rows = [r for r in read_csv(WORK / "immgrid" / "cases_out.csv") if r["name"] in names]
-    pos = grid_position("immgrid")
+def grid_errors(run, par, exp, out_name, comment):
+    """E_A of every cell of a t_imm x <par> grid against each set of targets in exp, written as
+    data/<out_name> (blank line between columns of t_imm, as gnuplot grids need). Returns the
+    cases_out rows sorted by grid position, the two axis arrays and the errors."""
+    names = config_case_names(run)
+    rows = [r for r in read_csv(WORK / run / "cases_out.csv") if r["name"] in names]
+    pos = grid_position(run, par)
     rows.sort(key=lambda r: pos[r["name"]])
     tc = np.array([pos[r["name"]][0] for r in rows])
-    fv = np.array([pos[r["name"]][1] for r in rows])
-    E = {"ruv": [], "ridv": []}
+    pv = np.array([pos[r["name"]][1] for r in rows])
+    E = {k: [] for k in exp}
     for r in rows:
-        c = np.loadtxt(DATA / "curves" / "immgrid" / f"{r['name']}.dat")
-        ok = r["status"] == "ok"
-        E["ruv"].append(error_A(c, exp_ruv) if ok else np.nan)
-        E["ridv"].append(error_A(c, exp_ridv) if ok else np.nan)
+        c = np.loadtxt(DATA / "curves" / run / f"{r['name']}.dat")
+        for k, e in exp.items():
+            E[k].append(error_A(c, e) if r["status"] == "ok" else np.nan)
     E = {k: np.array(v) for k, v in E.items()}
-    with open(DATA / "vaccinated_err.dat", "w") as f:
-        f.write("# immgrid cells: t_imm f_imm E_A(unvaccinated targets) E_A(intradermal-BCG targets); NaN = aborted\n")
+    with open(DATA / out_name, "w") as f:
+        f.write(f"# {comment}; NaN = aborted\n")
         for i in range(len(rows)):
             if i and tc[i] != tc[i - 1]:
                 f.write("\n")
-            f.write(f"{tc[i]:g} {fv[i]:g} {fmt(E['ruv'][i])} {fmt(E['ridv'][i])}\n")
+            f.write(f"{tc[i]:g} {pv[i]:g} " + " ".join(fmt(E[k][i]) for k in exp) + "\n")
+    return rows, tc, pv, E
+
+
+def vaccinated():
+    """Intradermal-BCG-vaccinated macaques (Suppl. Section S5): E_A of every cell of the two grids
+    around fit A against the unvaccinated and the vaccinated targets, and the best cell of each
+    hypothesis about how the vaccine acts. Plane 1 (immgrid, curves written by immgrid()) varies the
+    timing and the strength of the adaptive response, t_imm x f_imm; plane 2 (v0grid) varies the
+    timing and the early growth rate, t_imm x v0, with f_imm at its fit-A value. The two planes share
+    the t_imm axis, so both contain the fit-A point and the case with only t_imm free."""
+    exp_ridv = read_targets(TARGETS_RIDV, DAYS_RIDV)
+    write_curve(exp_ridv, DATA / "exp_ridv.dat",
+                "intradermal-BCG-vaccinated macaques (n = 5), mean and sample SD; scans at days 21, 49, 77")
+    exp = {"ruv": read_targets(TARGETS, DAYS), "ridv": exp_ridv}
+    rows, tc, fv, E = grid_errors(
+        "immgrid", "fvimm", exp, "vaccinated_err.dat",
+        "immgrid cells: t_imm f_imm E_A(unvaccinated targets) E_A(intradermal-BCG targets)")
+    cases("v0grid")
+    rows_v, tc_v, v0, E_v = grid_errors(
+        "v0grid", "v0", exp, "vaccinated_v0_err.dat",
+        "v0grid cells: t_imm v_0 E_A(unvaccinated targets) E_A(intradermal-BCG targets)")
     fit = json.loads((WORK / "fitA" / "best.json").read_text())["params"]
     ut, uf = np.unique(tc), np.unique(fv)
+    uv = np.unique(v0)
     t0, f0 = ut[np.argmin(abs(ut - fit["tc"]))], uf[np.argmin(abs(uf - fit["fvimm"]))]
-    hyp = {"F": tc == t0, "T": fv == f0, "B": np.ones(len(rows), bool)}   # f_imm only, t_imm only, both
-    L = [f"Vaccinated comparison on the immgrid run ({len(ut)} t_imm x {len(uf)} f_imm), other parameters at fit A",
-         f"Cell nearest fit A: t_imm {t0:g}, f_imm {f0:.2f}", ""]
+    tv0, v00 = np.unique(tc_v)[np.argmin(abs(np.unique(tc_v) - fit["tc"]))], uv[np.argmin(abs(uv - fit["v0"]))]
+    # the five nested hypotheses about how BCG acts, as cells of one plane or the other
+    hyp = {"F": (tc == t0, "only f_imm free"), "T": (fv == f0, "only t_imm free"),
+           "B": (np.ones(len(rows), bool), "t_imm and f_imm free")}
+    hyp_v = {"V": (tc_v == tv0, "only v_0 free"), "TV": (np.ones(len(rows_v), bool), "t_imm and v_0 free")}
+    L = [f"Vaccinated comparison, plane 1 (immgrid): {len(ut)} t_imm x {len(uf)} f_imm, v_0 at fit A",
+         f"                       plane 2 (v0grid): {len(np.unique(tc_v))} t_imm x {len(uv)} v_0, f_imm at fit A",
+         f"Cell nearest fit A: plane 1 t_imm {t0:g}, f_imm {f0:.2f}; plane 2 t_imm {tv0:g}, v_0 {v00:.3f}", ""]
     with open(DATA / "vaccinated.gp", "w") as f:
         f.write("# best cells (lowest E_A) per hypothesis against the intradermal-BCG targets: curve file,\n"
-                "# t_imm, f_imm, E_A; and the lowest E_A of each panel of the error grid\n")
+                "# t_imm, the varied parameter, E_A; and the limits of the colour scale of each error grid\n")
         for k in ("ruv", "ridv"):
             j = int(np.nanargmin(E[k]))
             f.write(f"EMIN_{k.upper()} = {E[k][j]:.6g}\nEMAX_{k.upper()} = {np.nanmax(E[k]):.6g}\n")
-            L.append(f"{k.upper()}: lowest E_A {E[k][j]:.3f} at t_imm {tc[j]:g}, f_imm {fv[j]:.2f}; "
+            L.append(f"{k.upper()}, plane 1: lowest E_A {E[k][j]:.3f} at t_imm {tc[j]:g}, f_imm {fv[j]:.2f}; "
                      f"E_A at the fit-A cell {E[k][(tc == t0) & (fv == f0)][0]:.3f}")
-        for h, sel in hyp.items():
+        jv = int(np.nanargmin(E_v["ridv"]))
+        f.write(f"EMIN_RIDV_V0 = {E_v['ridv'][jv]:.6g}\nEMAX_RIDV_V0 = {np.nanmax(E_v['ridv']):.6g}\n")
+        L.append(f"RIDV, plane 2: lowest E_A {E_v['ridv'][jv]:.3f} at t_imm {tc_v[jv]:g}, v_0 {v0[jv]:.3f}; "
+                 f"E_A at the fit-A cell {E_v['ridv'][(tc_v == tv0) & (v0 == v00)][0]:.3f}")
+        L.append("")
+        for h, (sel, what) in hyp.items():
             idx = np.where(sel)[0]
             j = idx[np.nanargmin(E["ridv"][idx])]
             f.write(f'RIDV_{h}_FILE = "curves/immgrid/{rows[j]["name"]}.dat"; RIDV_{h}_T = {tc[j]:g}; '
                     f'RIDV_{h}_F = {fv[j]:g}; RIDV_{h}_E = {E["ridv"][j]:.6g}\n')
-            L.append(f"RIDV, {dict(F='only f_imm free', T='only t_imm free', B='both free')[h]}: "
-                     f"t_imm {tc[j]:g}, f_imm {fv[j]:.2f}, E_A {E['ridv'][j]:.3f}")
+            L.append(f"RIDV, {what}: t_imm {tc[j]:g}, f_imm {fv[j]:.2f}, E_A {E['ridv'][j]:.3f}")
+        for h, (sel, what) in hyp_v.items():
+            idx = np.where(sel)[0]
+            j = idx[np.nanargmin(E_v["ridv"][idx])]
+            f.write(f'RIDV_{h}_FILE = "curves/v0grid/{rows_v[j]["name"]}.dat"; RIDV_{h}_T = {tc_v[j]:g}; '
+                    f'RIDV_{h}_V = {v0[j]:g}; RIDV_{h}_E = {E_v["ridv"][j]:.6g}\n')
+            L.append(f"RIDV, {what}: t_imm {tc_v[j]:g}, v_0 {v0[j]:.3f}, E_A {E_v['ridv'][j]:.3f}")
     (TABLES / "vaccinated.txt").write_text("\n".join(L) + "\n")
+    print("\n".join(L))
+
+
+def sizedist():
+    """Distribution of the cluster main axis over time at the fit-A optimum (run `sizedist`):
+    the whole surface, the profiles of a few days, and the reconstruction of NC and NM from
+    the bins."""
+    hist = np.loadtxt(WORK / "sizedist" / "results" / "main_axis_hist.txt", delimiter=",")
+    res = read_results(WORK / "sizedist" / "results" / "results.txt")   # day, NC sd, NM sd, ...
+    counts = hist[:, 1:]                                  # clusters per simulated animal and bin
+    days = hist[:, 0].astype(int) + 1
+    edges = HIST_DBIN * np.arange(counts.shape[1] + 1)
+    centres = 0.5 * (edges[:-1] + edges[1:])
+    is_micro = (edges[:-1] >= MICRONOD_MIN_MA) & (edges[:-1] < CONS_MIN_MA)
+    is_cons = edges[:-1] >= CONS_MIN_MA
+    shown = centres < SIZEDIST_MAX_MA
+
+    with open(DATA / "sizedist.dat", "w") as f:
+        f.write(f"# cluster main axis at fit A, bins of {HIST_DBIN} mm up to {SIZEDIST_MAX_MA} mm\n"
+                "# day  main axis (mm, bin centre)  clusters per simulated animal\n")
+        for i, day in enumerate(days):
+            for j in np.flatnonzero(shown):
+                f.write(f"{day} {centres[j]:.4g} {fmt(counts[i, j])}\n")
+            f.write("\n")
+    with open(DATA / "sizedist_days.dat", "w") as f:
+        f.write("# main axis (mm, bin centre), then clusters per simulated animal at days "
+                + " ".join(str(d) for d in SIZEDIST_DAYS) + "\n")
+        for j in np.flatnonzero(shown):
+            row = (counts[list(days).index(d), j] for d in SIZEDIST_DAYS)
+            f.write(f"{centres[j]:.4g} " + " ".join(fmt(c) for c in row) + "\n")
+
+    nc_hist = counts[:, is_cons].sum(axis=1)
+    nm_hist = counts[:, is_micro].sum(axis=1)
+    with open(DATA / "sizedist_days.gp", "w") as f:
+        f.write("# the days of sizedist_days.dat and their counts, for the panel labels\n")
+        f.write("array SD_DAY[%d] = [%s]\n" % (len(SIZEDIST_DAYS), ", ".join(str(d) for d in SIZEDIST_DAYS)))
+        for name, series in (("SD_NM", nm_hist), ("SD_NC", nc_hist)):
+            vals = ", ".join(fmt(series[list(days).index(d)], 3) for d in SIZEDIST_DAYS)
+            f.write(f"array {name}[{len(SIZEDIST_DAYS)}] = [{vals}]\n")
+        # tallest bar of each panel, so that the figure can mark one that runs past its axis
+        inside = centres < SIZEDIST_PANEL_MA
+        top = [np.argmax(counts[list(days).index(d), inside]) for d in SIZEDIST_DAYS]
+        f.write("array SD_TOPX[%d] = [%s]\n"
+                % (len(top), ", ".join(f"{centres[j]:.4g}" for j in top)))
+        f.write("array SD_TOPY[%d] = [%s]\n"
+                % (len(top), ", ".join(fmt(counts[list(days).index(d), j], 3)
+                                       for d, j in zip(SIZEDIST_DAYS, top))))
+    L = ["Distribution of the cluster main axis at the fit-A optimum (10^4 simulated animals),",
+         f"bins of {HIST_DBIN} mm.",
+         "",
+         "Reconstruction of the classified counts from the bins (the classification is a fixed cut",
+         f"of the same main axis: micronodule above {MICRONOD_MIN_MA} mm, consolidation above {CONS_MIN_MA} mm):",
+         f"  {'day':>4s} {'NC (bins)':>10s} {'NC':>10s} {'NM (bins)':>10s} {'NM':>10s}"]
+    for day in DAYS:
+        i = list(days).index(day)
+        L.append(f"  {day:4d} {nc_hist[i]:10.4f} {res[i, 1]:10.4f} {nm_hist[i]:10.4f} {res[i, 3]:10.4f}")
+    L += [f"  largest difference over all {len(days)} days: NC {np.abs(nc_hist - res[:, 1]).max():.2e},"
+          f" NM {np.abs(nm_hist - res[:, 3]).max():.2e}",
+          "",
+          "Clusters per simulated animal, by size:",
+          f"  {'day':>4s} {'total':>8s} {'< 1 mm':>8s} {'1-4.5 mm':>9s} {'> 4.5 mm':>9s} {'> ' + str(SIZEDIST_MAX_MA) + ' mm':>9s}"]
+    for day in sorted(set(SIZEDIST_DAYS) | set(DAYS)):
+        i = list(days).index(day)
+        above = counts[i, ~shown].sum()
+        L.append(f"  {day:4d} {counts[i].sum():8.3f} {counts[i, centres < MICRONOD_MIN_MA].sum():8.3f}"
+                 f" {nm_hist[i]:9.3f} {nc_hist[i]:9.3f} {above:9.3f}")
+    (TABLES / "sizedist.txt").write_text("\n".join(L) + "\n")
     print("\n".join(L))
 
 
@@ -583,7 +794,8 @@ def tradeoff():
 
 
 PARTS = {"exp": experimental, "animals": per_animal, "fits": fits, "minerr": minerr,
-         "experiments": experiments, "immgrid": immgrid, "vaccinated": vaccinated, "small": small_runs, "sweeps": sweeps,
+         "animalfits": animal_fits,
+         "experiments": experiments, "immgrid": immgrid, "vaccinated": vaccinated, "small": small_runs, "sizedist": sizedist, "sweeps": sweeps,
          "prcc": prcc, "tradeoff": tradeoff}
 
 if __name__ == "__main__":
